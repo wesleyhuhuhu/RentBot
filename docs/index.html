@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RentBot · Santa Barbara</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #fff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+    --accent: #1f6f5c; --accent-ink: #fff; --good: #1f7a4d; --good-bg: #e3f3ea; --warn: #8a5a00; --warn-bg: #fbf0d9;
+    --bad: #a3322b; --bad-bg: #fbe5e3; --chip: #efeee9; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 2px 10px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecebe6; --muted: #a09e97; --line: #33322f; --accent: #5fc2a5;
+      --accent-ink: #0f1f1a; --good: #7fd6a7; --good-bg: #1d3328; --warn: #e8bf6a; --warn-bg: #3a2f17; --bad: #f08d85;
+      --bad-bg: #3d2120; --chip: #2a2a27; --shadow: none; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1280px; margin: 0 auto; padding: 14px 20px 0; }
+  .top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: -.01em; }
+  h1 span { color: var(--muted); font-weight: 400; }
+  .status { color: var(--muted); font-size: 12.5px; flex: 1; min-width: 200px; }
+  .status .err { color: var(--bad); }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px;
+    padding: 6px 11px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  nav { display: flex; gap: 4px; margin-top: 12px; overflow-x: auto; }
+  nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 12px;
+    color: var(--muted); white-space: nowrap; }
+  nav button.on { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  nav .n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 5px; border-radius: 10px; background: var(--chip);
+    font-size: 12px; font-weight: 500; text-align: center; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0; align-items: center; }
+  input[type=search], select { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--ink); }
+  input[type=search] { min-width: 220px; }
+  .chip { padding: 4px 10px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; font-size: 12.5px; }
+  .chip.on { border-color: var(--accent); color: var(--accent); background: transparent; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px 20px 80px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; }
+  .card.gone { opacity: .55; }
+  .img { aspect-ratio: 16/10; background: var(--chip) center/cover no-repeat; position: relative; display: block; }
+  .img .src { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: 11.5px;
+    padding: 2px 7px; border-radius: 6px; }
+  .img .fresh { position: absolute; right: 8px; top: 8px; background: var(--accent); color: var(--accent-ink); font-size: 11.5px;
+    padding: 2px 7px; border-radius: 6px; font-weight: 600; }
+  .body { padding: 12px 14px 10px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+  .price { font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+  .price small { font-size: 12.5px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .title { font-weight: 550; color: var(--ink); text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  .title:hover { text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .badges { display: flex; gap: 5px; flex-wrap: wrap; }
+  .b { font-size: 11.5px; padding: 2px 7px; border-radius: 6px; background: var(--chip); color: var(--muted); }
+  .b.good { background: var(--good-bg); color: var(--good); }
+  .b.warn { background: var(--warn-bg); color: var(--warn); }
+  .b.bad { background: var(--bad-bg); color: var(--bad); }
+  .actions { display: flex; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+  .actions button { flex: 1; padding: 6px 4px; }
+  .actions .save:hover { border-color: var(--good); color: var(--good); }
+  .actions .maybe:hover { border-color: var(--warn); color: var(--warn); }
+  .actions .dismiss:hover { border-color: var(--bad); color: var(--bad); }
+  details { font-size: 13px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+  details .desc { white-space: pre-wrap; max-height: 220px; overflow: auto; margin: 6px 0; padding: 8px; background: var(--bg);
+    border-radius: 8px; font-size: 12.5px; }
+  textarea { width: 100%; font: inherit; font-size: 13px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); resize: vertical; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+  .msgs { display: grid; gap: 12px; max-width: 900px; }
+  .msg { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid;
+    grid-template-columns: 96px 1fr; gap: 14px; }
+  .msg .thumb { width: 96px; height: 72px; border-radius: 8px; background: var(--chip) center/cover; }
+  .msg .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+  .msg .hint { color: var(--muted); font-size: 12.5px; }
+  h2 { font-size: 14px; margin: 26px 0 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 9px 14px; border-radius: 10px; display: none; gap: 12px; align-items: center; z-index: 9; }
+  .toast button { background: transparent; color: var(--bg); border-color: var(--muted); padding: 3px 9px; }
+  .login { max-width: 360px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .login h2 { margin-top: 0; }
+  .login input { width: 100%; font: inherit; padding: 9px 11px; margin: 6px 0 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); }
+  .login button { width: 100%; padding: 9px; }
+  .link { background: none; border: 0; color: var(--muted); padding: 4px 6px; text-decoration: underline; }
+  @media (max-width: 640px) {
+    .bar { padding: 10px 12px 0; } main { padding: 12px 12px 80px; }
+    h1 span { display: none; } input[type=search] { min-width: 0; flex: 1 1 100%; }
+    .msg { grid-template-columns: 1fr; } .msg .thumb { display: none; }
+    .actions button { padding: 9px 4px; }
+  }
+</style>
+<!-- On GitHub Pages, config.js holds the Supabase URL + public anon key. Locally it doesn't exist and the page talks to the PC. -->
+<script src="config.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <div class="top">
+    <h1>RentBot <span>· SB / Goleta / IV / Carp / Montecito · ≤ $3,000</span></h1>
+    <div class="status" id="status">Loading…</div>
+    <button class="primary" id="runBtn">Search now</button>
+    <button class="link" id="signOut" style="display:none">Sign out</button>
+  </div>
+  <nav id="tabs"></nav>
+  <div class="tools" id="tools">
+    <input type="search" id="q" placeholder="Filter by text…">
+    <select id="sort">
+      <option value="new">Newest first</option>
+      <option value="price">Price: low → high</option>
+      <option value="price_desc">Price: high → low</option>
+    </select>
+    <span id="kindChips"></span>
+    <span id="srcChips"></span>
+    <span id="leaseChips"></span>
+  </div>
+</div></header>
+<main id="main"></main>
+<div class="toast" id="toast"><span id="toastText"></span><button id="undo">Undo</button></div>
+
+<script>
+const TABS = [["new","New"],["saved","Saved"],["maybe","Maybe"],["dismissed","Dismissed"],["messages","Messages"]];
+const SRC = {craigslist:"Craigslist", facebook:"Facebook", zillow:"Zillow", apartments:"Apartments.com", rentcom:"Rent.com", furnishedfinder:"Furnished Finder"};
+const KIND = {unit:"Whole place", room:"Room", sublet:"Sublet"};
+const HINT = {
+  facebook: "Open the listing → Message seller → paste",
+  zillow: "Open the listing → Request a tour / Contact → paste in the message box",
+  apartments: "Open the listing → Message / Check availability → paste",
+  rentcom: "Open the listing → Check availability / Email property → paste",
+  craigslist: "Open the listing → reply (no email was shown, may be phone/text only)",
+  furnishedfinder: "Open the listing → Message landlord (needs a Furnished Finder account)",
+};
+const STATUSES = ["new", "saved", "maybe", "dismissed"];
+let state = {tab: "new", rows: [], msgs: [], counts: null, kinds: new Set(), srcs: new Set(), lease: new Set()};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const ago = iso => { if (!iso) return ""; const h = (Date.now() - new Date(iso)) / 36e5; return h < 1 ? "just now" : h < 24 ? `${Math.round(h)}h ago` : `${Math.round(h/24)}d ago`; };
+const money = n => n ? "$" + Number(n).toLocaleString() : "—";
+const nowIso = () => new Date().toISOString();
+
+// ------------------------------------------------------------------ backends
+const http = (p, body) => fetch(p, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"},
+  body: JSON.stringify(body)}).then(r => r.json());
+
+const LocalAPI = {
+  counts: () => http("/api/counts"),
+  listings: s => http("/api/listings?status=" + s),
+  messages: () => http("/api/messages"),
+  setStatus: (id, status) => http(`/api/listings/${encodeURIComponent(id)}/status`, {status}),
+  setNotes: (id, notes) => http(`/api/listings/${encodeURIComponent(id)}/notes`, {notes}),
+  markMsg: (id, status) => http(`/api/messages/${id}/mark`, {status}),
+  editMsg: (id, subject, body) => http(`/api/messages/${id}/edit`, {subject, body}),
+  sendMsg: id => http(`/api/messages/${id}/send`, {}),
+  run: () => http("/api/run", {}),
+};
+
+let sb = null;
+const must = ({data, error}) => { if (error) throw new Error(error.message); return data; };
+const LIST_COLS = "id,source,url,title,price,price_text,beds,address,city,image,kind,lease_class,lease_label,available,posted," +
+  "contact_email,phone,status,notes,first_seen,last_seen,active,description";
+const CloudAPI = {
+  async counts() {
+    const listings = {};
+    await Promise.all(STATUSES.map(async s => {
+      const {count, error} = await sb.from("rent_listings").select("id", {count: "exact", head: true}).eq("status", s);
+      if (error) throw new Error(error.message);
+      listings[s] = count;
+    }));
+    const msgs = must(await sb.from("rent_messages").select("status"));
+    const messages = {};
+    msgs.forEach(m => messages[m.status] = (messages[m.status] || 0) + 1);
+    const runs = must(await sb.from("rent_runs").select("*").order("id", {ascending: false}).limit(1));
+    const st = must(await sb.from("rent_state").select("*").eq("id", 1))[0] || {};
+    return {listings, messages, last_run: runs[0] || null, running: !!st.running, smtp: !!st.smtp, pc_seen: st.updated_at};
+  },
+  async listings(s) {
+    return must(await sb.from("rent_listings").select(LIST_COLS).eq("status", s)
+      .order("active", {ascending: false}).order("first_seen", {ascending: false}).limit(1000));
+  },
+  async messages() {
+    const rows = must(await sb.from("rent_messages")
+      .select("*, l:rent_listings(title,url,image,price,source,lease_label,lease_class,status,phone)").order("updated_at", {ascending: false}));
+    return rows.map(({l, ...m}) => ({...m, id: m.listing_id, title: l?.title, url: l?.url, image: l?.image, price: l?.price,
+      source: l?.source, lease_label: l?.lease_label, lease_class: l?.lease_class, listing_status: l?.status, phone: l?.phone,
+      hint: HINT[m.channel] || ""}));
+  },
+  async setStatus(id, status) {
+    must(await sb.from("rent_listings").update({status, status_updated: nowIso()}).eq("id", id));
+    if (status === "dismissed") {
+      must(await sb.from("rent_messages").update({status: "skipped", error: "listing dismissed", updated_at: nowIso()})
+        .eq("listing_id", id).in("status", ["queued", "needs_action", "send_requested"]));
+    } else {
+      const m = must(await sb.from("rent_messages").select("to_addr").eq("listing_id", id).eq("status", "skipped").eq("error", "listing dismissed"))[0];
+      if (m) must(await sb.from("rent_messages").update({status: m.to_addr ? "queued" : "needs_action", error: null, updated_at: nowIso()}).eq("listing_id", id));
+    }
+    return {ok: true};
+  },
+  async setNotes(id, notes) { must(await sb.from("rent_listings").update({notes, status_updated: nowIso()}).eq("id", id)); return {ok: true}; },
+  async markMsg(id, status) {
+    const upd = {status, updated_at: nowIso()};
+    if (status === "sent") upd.sent_at = new Date().toLocaleString();
+    must(await sb.from("rent_messages").update(upd).eq("listing_id", id)); return {ok: true};
+  },
+  async editMsg(id, subject, body) { must(await sb.from("rent_messages").update({subject, body, updated_at: nowIso()}).eq("listing_id", id)); return {ok: true}; },
+  async sendMsg(id) {
+    must(await sb.from("rent_messages").update({status: "send_requested", error: null, updated_at: nowIso()}).eq("listing_id", id));
+    return {ok: true, message: "Queued — your PC sends it within a minute"};
+  },
+  async run() { must(await sb.from("rent_commands").insert({cmd: "run"})); return {ok: true, message: "Search requested — your PC starts it within a minute"}; },
+};
+
+const CFG = window.RENTBOT_CLOUD;
+const IS_CLOUD = !!(CFG && CFG.url && CFG.anonKey && !/YOUR-/.test(CFG.url + CFG.anonKey));
+const API = IS_CLOUD ? CloudAPI : LocalAPI;
+
+// ------------------------------------------------------------------ rendering
+function leaseBadge(l) {
+  const cls = {short_ok:"good", six:"warn", unknown:"", long:"bad"}[l.lease_class] ?? "";
+  return l.lease_label ? `<span class="b ${cls}" title="Lease terms found in the listing">${esc(l.lease_label)}</span>` : "";
+}
+
+async function loadCounts() {
+  const c = state.counts = await API.counts();
+  $("#tabs").innerHTML = TABS.map(([k, label]) => {
+    const n = k === "messages" ? (c.messages.needs_action || 0) + (c.messages.queued || 0) + (c.messages.failed || 0) : c.listings[k];
+    return `<button data-tab="${k}" class="${state.tab === k ? "on" : ""}">${label}<span class="n">${n ?? 0}</span></button>`;
+  }).join("");
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; load(); });
+  let s = c.running ? "Searching now…" : "No searches yet — tap Search now.";
+  if (c.last_run && !c.running) {
+    const sum = typeof c.last_run.summary === "string" ? JSON.parse(c.last_run.summary || "{}") : (c.last_run.summary || {});
+    const errs = Object.entries(sum.sources || {}).filter(([, v]) => v.error).map(([k, v]) => `${SRC[k] || k}: ${v.error.split(":")[0]}`);
+    s = `Last search ${ago(c.last_run.finished)} · ${sum.new_total ?? 0} new` + (errs.length ? ` · <span class="err" title="${esc(Object.values(sum.sources).map(v => v.error).filter(Boolean).join("\n"))}">${esc(errs.join(", "))}</span>` : "");
+  }
+  if (IS_CLOUD && c.pc_seen && (Date.now() - new Date(c.pc_seen)) > 15 * 60e3)
+    s += ` · <span class="err">PC last checked in ${ago(c.pc_seen)} — searches and sends wait until it's back</span>`;
+  if (!c.smtp) s += ` · <span class="err">email not set up on the PC — inquiries wait in Messages</span>`;
+  $("#status").innerHTML = s;
+}
+
+function chips(el, values, set, labels) {
+  el.innerHTML = values.map(v => `<button class="chip ${set.has(v) ? "on" : ""}" data-v="${v}">${esc(labels[v] || v)}</button>`).join(" ");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v); render(); });
+}
+
+async function load() {
+  try {
+    await loadCounts();
+    $("#tools").style.display = state.tab === "messages" ? "none" : "flex";
+    state.msgs = await API.messages();
+    if (state.tab === "messages") return renderMsgs();
+    state.rows = await API.listings(state.tab);
+    render();
+  } catch (e) {
+    $("#main").innerHTML = `<div class="empty">Couldn't load: ${esc(e.message)}</div>`;
+  }
+}
+
+function render() {
+  const rows0 = state.rows;
+  chips($("#kindChips"), [...new Set(rows0.map(r => r.kind).filter(Boolean))], state.kinds, KIND);
+  chips($("#srcChips"), [...new Set(rows0.map(r => r.source))], state.srcs, SRC);
+  chips($("#leaseChips"), ["short_ok"], state.lease, {short_ok: "Short lease OK"});
+  const q = $("#q").value.toLowerCase();
+  let rows = rows0.filter(r => (!state.kinds.size || state.kinds.has(r.kind)) && (!state.srcs.size || state.srcs.has(r.source))
+    && (!state.lease.size || state.lease.has(r.lease_class))
+    && (!q || [r.title, r.city, r.address, r.description, r.notes].join(" ").toLowerCase().includes(q)));
+  const sort = $("#sort").value;
+  if (sort === "price") rows.sort((a, b) => (a.price || 1e9) - (b.price || 1e9));
+  if (sort === "price_desc") rows.sort((a, b) => (b.price || 0) - (a.price || 0));
+  const msgBy = Object.fromEntries(state.msgs.map(m => [m.listing_id, m]));
+  if (!rows.length) { $("#main").innerHTML = `<div class="empty">Nothing here${rows0.length ? " with these filters" : ""}.</div>`; return; }
+  $("#main").innerHTML = `<div class="grid">${rows.map(l => card(l, msgBy[l.id])).join("")}</div>`;
+  document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => triage(b.dataset.id, b.dataset.act));
+  document.querySelectorAll("textarea[data-notes]").forEach(t => t.onchange = () => API.setNotes(t.dataset.notes, t.value));
+}
+
+function card(l, m) {
+  const fresh = state.counts.last_run && l.first_seen >= state.counts.last_run.started;
+  const msgBadge = !m ? "" : m.status === "sent" ? `<span class="b good">Asked ✓</span>`
+    : m.status === "needs_action" ? `<span class="b warn">Ask: needs you</span>`
+    : m.status === "send_requested" ? `<span class="b warn">Sending…</span>`
+    : m.status === "queued" ? `<span class="b warn">Ask queued</span>` : m.status === "failed" ? `<span class="b bad">Ask failed</span>` : "";
+  const acts = [["saved", "★ Save", "save"], ["maybe", "Maybe", "maybe"], ["dismissed", "✕ Dismiss", "dismiss"], ["new", "↩ New", ""]]
+    .filter(([s]) => s !== state.tab);
+  return `<div class="card ${l.active ? "" : "gone"}">
+    <a class="img" href="${esc(l.url)}" target="_blank" rel="noopener" style="${l.image ? `background-image:url('${esc(l.image)}')` : ""}">
+      <span class="src">${esc(SRC[l.source] || l.source)}</span>${fresh ? `<span class="fresh">NEW</span>` : ""}</a>
+    <div class="body">
+      <div class="price">${money(l.price)}<small>${esc(l.beds || "")}</small></div>
+      <a class="title" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || "Untitled")}</a>
+      <div class="meta">${esc(l.city || l.address || "")} · found ${ago(l.first_seen)}${l.posted ? " · posted " + esc(l.posted) : ""}</div>
+      <div class="badges"><span class="b">${esc(KIND[l.kind] || l.kind || "")}</span>${leaseBadge(l)}
+        ${l.available ? `<span class="b">Avail ${esc(l.available)}</span>` : ""}${msgBadge}${l.active ? "" : `<span class="b bad">Maybe gone</span>`}</div>
+      <details><summary>Details & notes</summary>
+        ${l.description ? `<div class="desc">${esc(l.description)}</div>` : `<p class="meta">Description not read yet.</p>`}
+        ${l.contact_email || l.phone ? `<p class="meta">${esc(l.contact_email || "")} ${esc(l.phone || "")}</p>` : ""}
+        <textarea rows="2" placeholder="Notes…" data-notes="${esc(l.id)}">${esc(l.notes || "")}</textarea>
+      </details>
+    </div>
+    <div class="actions">${acts.map(([s, label, c]) => `<button class="${c}" data-id="${esc(l.id)}" data-act="${s}">${label}</button>`).join("")}</div>
+  </div>`;
+}
+
+let undoFn = null, toastTimer = null;
+function toast(text, undo) {
+  $("#toastText").textContent = text; undoFn = undo; $("#undo").style.display = undo ? "" : "none";
+  $("#toast").style.display = "flex"; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("#toast").style.display = "none", 5000);
+}
+$("#undo").onclick = async () => { if (undoFn) await undoFn(); $("#toast").style.display = "none"; };
+
+async function triage(id, status) {
+  const prev = state.tab;
+  try { await API.setStatus(id, status); } catch (e) { return toast("Couldn't save: " + e.message); }
+  state.rows = state.rows.filter(r => r.id !== id);
+  render(); loadCounts();
+  const name = {saved: "Saved", maybe: "Maybe", dismissed: "Dismissed", new: "New"}[status];
+  toast(`Moved to ${name}`, async () => { await API.setStatus(id, prev); load(); });
+}
+
+// Clipboard: works on https (GitHub Pages) and localhost; falls back to the old method elsewhere.
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) { try { await navigator.clipboard.writeText(text); return true; } catch {} }
+  const t = document.createElement("textarea");
+  t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+  document.body.appendChild(t); t.select(); t.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand("copy"); } catch {}
+  t.remove(); return ok;
+}
+
+function renderMsgs() {
+  const todo = state.msgs.filter(m => ["needs_action", "queued", "failed", "send_requested"].includes(m.status) && m.listing_status !== "dismissed");
+  const sent = state.msgs.filter(m => m.status === "sent");
+  const other = state.msgs.filter(m => !todo.includes(m) && !sent.includes(m));
+  const item = (m, editable) => `<div class="msg">
+    <div class="thumb" style="${m.image ? `background-image:url('${esc(m.image)}')` : ""}"></div>
+    <div>
+      <div><b>${money(m.price)}</b> · <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title || "listing")}</a>
+        <span class="b">${esc(SRC[m.source] || m.source)}</span> ${leaseBadge(m)}${m.status === "send_requested" ? ` <span class="b warn">Sending from your PC…</span>` : ""}</div>
+      <div class="hint">${m.to_addr ? "Email to " + esc(m.to_addr) : esc(m.hint)}${m.phone ? " · phone " + esc(m.phone) : ""}${m.error ? ` · <span style="color:var(--bad)">${esc(m.error)}</span>` : ""}${m.sent_at ? " · sent " + esc(m.sent_at) : ""}</div>
+      ${editable ? `<textarea rows="7" data-body="${esc(m.id)}">${esc(m.body)}</textarea>
+      <div class="row">
+        ${m.to_addr ? `<button class="primary" data-send="${esc(m.id)}">Send email</button>` : `<button class="primary" data-copy="${esc(m.id)}">Copy message & open listing</button>`}
+        <button data-mark="${esc(m.id)}" data-st="sent">Mark as sent</button>
+        <button data-mark="${esc(m.id)}" data-st="skipped">Skip</button>
+      </div>` : `<details><summary>Message</summary><div class="desc" style="white-space:pre-wrap">${esc(m.body)}</div></details>`}
+    </div></div>`;
+  $("#main").innerHTML = `
+    <h2>Needs you (${todo.length})</h2>
+    <p class="meta" style="margin-top:-4px">These listings say 12 months (or don't say). Emails go out automatically when the listing has an address and email is set up on the PC; the rest are written for you — one tap copies the message and opens the listing so you can paste it.</p>
+    <div class="msgs">${todo.map(m => item(m, true)).join("") || `<div class="empty">All caught up.</div>`}</div>
+    <h2>Sent (${sent.length})</h2><div class="msgs">${sent.map(m => item(m, false)).join("") || `<p class="meta">None yet.</p>`}</div>
+    ${other.length ? `<h2>Skipped (${other.length})</h2><div class="msgs">${other.map(m => item(m, false)).join("")}</div>` : ""}`;
+  const find = id => state.msgs.find(x => String(x.id) === String(id));
+  const body = id => [...document.querySelectorAll("textarea[data-body]")].find(t => t.dataset.body === String(id)).value;
+  const save = id => { const m = find(id); return m.body === body(id) ? null : API.editMsg(id, m.subject, body(id)); };
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.copy, m = find(id);
+    const text = body(id);
+    const ok = await copyText(text);   // copy first: phones only allow it right after the tap
+    window.open(m.url, "_blank", "noopener");
+    toast(ok ? "Message copied — paste it on the site, then tap Mark as sent" : "Couldn't copy — press and hold the message to copy it");
+    save(id);
+  });
+  document.querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
+    b.disabled = true; await save(b.dataset.send);
+    const r = await API.sendMsg(b.dataset.send);
+    toast(r.ok ? (r.message === "sent" ? "Email sent" : r.message) : "Not sent: " + r.message); load();
+  });
+  document.querySelectorAll("[data-mark]").forEach(b => b.onclick = async () => {
+    await API.markMsg(b.dataset.mark, b.dataset.st); load();
+  });
+}
+
+// ------------------------------------------------------------------ start-up
+function showLogin(msg) {
+  $("#tabs").innerHTML = ""; $("#tools").style.display = "none"; $("#runBtn").style.display = "none";
+  $("#status").textContent = "";
+  $("#main").innerHTML = `<form class="login" id="loginForm">
+    <h2>Sign in</h2>
+    <label>Email<input type="email" id="em" autocomplete="username" required></label>
+    <label>Password<input type="password" id="pw" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">Sign in</button>
+    <p class="meta" id="loginMsg">${esc(msg || "")}</p></form>`;
+  $("#loginForm").onsubmit = async e => {
+    e.preventDefault();
+    const {error} = await sb.auth.signInWithPassword({email: $("#em").value.trim(), password: $("#pw").value});
+    if (error) { $("#loginMsg").textContent = error.message; return; }
+    start();
+  };
+}
+
+async function start() {
+  if (IS_CLOUD) {
+    const {data} = await sb.auth.getSession();
+    if (!data.session) return showLogin();
+    $("#runBtn").style.display = ""; $("#signOut").style.display = "";
+  }
+  load();
+}
+
+$("#q").oninput = render; $("#sort").onchange = render;
+$("#runBtn").onclick = async () => { try { const r = await API.run(); toast(r.message); } catch (e) { toast(e.message); } setTimeout(loadCounts, 1500); };
+$("#signOut").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+setInterval(() => { if (!document.hidden && state.counts && state.tab !== "messages") loadCounts().catch(() => {}); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.counts) load(); });
+
+if (window.RENTBOT_CLOUD && !IS_CLOUD) {
+  $("#main").innerHTML = `<div class="empty">Almost there: put your Supabase URL and anon key in <code>docs/config.js</code>.</div>`;
+} else if (IS_CLOUD) {
+  const s = document.createElement("script");
+  s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+  s.onload = () => { sb = window.supabase.createClient(CFG.url, CFG.anonKey, {auth: {persistSession: true, autoRefreshToken: true}}); start(); };
+  s.onerror = () => { $("#main").innerHTML = `<div class="empty">Couldn't load the Supabase library.</div>`; };
+  document.head.appendChild(s);
+} else {
+  start();
+}
+</script>
+</body>
+</html>

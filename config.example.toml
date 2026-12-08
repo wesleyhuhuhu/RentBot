@@ -1,0 +1,97 @@
+# RentBot configuration — edit freely, then re-run.
+# Times are local. Prices are monthly USD.
+
+[search]
+max_price = 3000
+# Your stay: move in within the next month, leave by this date.
+move_in_by = "2027-01-10"     # listings clearly available AFTER this date are hidden
+stay_until = "2027-05-07"
+# "unit" = whole place, "room" = private room in a shared place, "sublet" = sublease
+kinds = ["unit", "room", "sublet"]
+
+[area]
+# Anything with coordinates must fall inside this box (Goleta/Ellwood -> Carpinteria/Rincon).
+south = 34.37
+north = 34.50
+west  = -119.96
+east  = -119.46
+# For listings with only a city/neighborhood name:
+allowed = ["santa barbara", "goleta", "isla vista", "carpinteria", "montecito", "summerland",
+           "hope ranch", "mesa", "riviera", "san roque", "samarkand", "downtown sb", "noleta",
+           "ucsb", "ellwood", "el encanto", "mission canyon", "upper state", "eastside", "westside",
+           "\\bsb\\b", "\\biv\\b"]
+excluded = ["ventura", "oxnard", "santa ynez", "solvang", "buellton", "lompoc", "santa maria",
+            "los olivos", "ojai", "camarillo", "ballard", "orcutt", "guadalupe", "los alamos",
+            "nipomo", "port hueneme", "thousand oaks", "vandenberg", "santa paula", "fillmore"]
+
+[sources]
+craigslist = true
+facebook = true
+zillow = true
+apartments = true
+rentcom = true
+furnishedfinder = true
+# Max detail pages opened per source per run (each new listing is opened once to read
+# its description, lease terms and contact email).
+max_details_per_source = 40
+
+[browser]
+# "chrome_profile": use your own Chrome profile (sign-ins, cookies, history) as a normal Chrome
+#                   window driven over remote debugging. Sites see a regular browser.
+# "playwright":     a separate bot profile in data/browser-profile.
+mode = "chrome_profile"
+chrome_user_data_dir = 'C:\Users\YOU\AppData\Local\ChromeTemp'
+chrome_profile = ""           # subfolder inside it, e.g. "Profile 1"; blank = the one Chrome opens by default
+chrome_path = ""              # blank = find chrome.exe automatically
+debug_port = 9222
+close_chrome_when_done = true # only closes Chrome if RentBot opened it
+offscreen = true              # scheduled runs open the window off-screen
+slow_ms = 1200                # pause between page loads (be polite, avoid blocks)
+# Only used in "playwright" mode:
+channel = "chrome"
+headless = false
+profile_dir = "data/browser-profile"
+
+[inquiry]
+# Ask about a short lease when the listing says the lease is > 6 months ("long"),
+# or doesn't say ("unknown"). Remove "unknown" to only ask the explicit 12-month ones.
+ask_when = ["long", "unknown"]
+# Send automatically when the listing has an email address (Craigslist relay, managers).
+auto_email = true
+max_auto_emails_per_run = 15
+move_in_text = "late December or early January"
+your_name = "YOUR NAME"
+your_phone = ""               # optional, added to the signature if set
+subject = "{title} — 4-month or month-to-month?"
+template = """Hi,
+
+I'm interested in your place ({title}{price_part}). I'm looking for somewhere from {move_in} through May 7, and most listings ask for a 12-month lease.
+
+Would you be open to a 4-month lease or month-to-month instead? If so, what would the monthly rent be?
+
+Thanks!
+{signature}
+"""
+
+[email]
+# Gmail: turn on 2-Step Verification, create an App Password, and put it in the
+# RENTBOT_SMTP_PASSWORD environment variable (or below — env var is safer).
+smtp_host = "smtp.gmail.com"
+smtp_port = 587
+username = "you@gmail.com"
+password = ""
+from_addr = "you@gmail.com"
+# Where the "new listings" digest goes after each run. Leave blank to skip.
+digest_to = "you@gmail.com"
+
+[cloud]
+# Phone dashboard (Supabase + GitHub Pages). Leave supabase_url blank to stay local-only.
+supabase_url = "https://usnstzkkzjjrluxdhtry.supabase.co"   # your "RentBot" Supabase project
+# The SECRET key (Supabase -> Project Settings -> API Keys -> sb_secret_...) goes in the
+# RENTBOT_SUPABASE_KEY environment variable — never in this file or on GitHub. It stays on your PC.
+dashboard_url = "https://wesleyhuhuhu.github.io/RentBot/"   # used for the link in digest emails
+sync_seconds = 60
+
+[dashboard]
+host = "127.0.0.1"            # "0.0.0.0" to open it from your phone on the same Wi-Fi
+port = 8765
