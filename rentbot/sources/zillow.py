@@ -13,7 +13,7 @@ from ..text import find_phone, parse_price
 
 NAME = "zillow"
 CITIES = ["santa-barbara-ca", "goleta-ca", "isla-vista-ca", "carpinteria-ca", "montecito-ca"]
-PAGES = 2
+PAGES = 1  # each extra page raises the odds of a bot check
 
 _DATA = r"""
 () => {
@@ -69,10 +69,15 @@ def search(page, cfg):
     for city in CITIES:
         for n in range(1, PAGES + 1):
             url = f"https://www.zillow.com/{city}/rentals/" + (f"{n}_p/" if n > 1 else "")
-            goto(page, url, cfg)
-            data = page.evaluate(_DATA)
-            if data is None:
-                raise Blocked("Zillow page had no search data (likely a bot check)")
+            try:
+                goto(page, url, cfg)
+                data = page.evaluate(_DATA)
+                if data is None:
+                    raise Blocked("Zillow page had no search data (likely a bot check)")
+            except Blocked:
+                if out:  # keep what we already got; stop before Zillow gets stricter
+                    return out
+                raise
             for r in data:
                 it = to_item(r)
                 if it and it["id"] not in seen:

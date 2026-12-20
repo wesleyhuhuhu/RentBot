@@ -168,9 +168,25 @@ def goto(page: Page, url: str, cfg: dict, wait: str = "domcontentloaded", timeou
         raise Blocked(f"{url} -> bot check (HTTP {resp.status if resp else '?'})")
 
 
-def scroll_to_bottom(page: Page, cfg: dict, steps: int = 12) -> None:
-    """Scroll gradually so lazy-loaded cards render."""
-    for _ in range(steps):
+def _pointer_to_center(page: Page) -> None:
+    """Wheel events scroll whatever is under the pointer; park it over the results, not a sidebar."""
+    vp = page.viewport_size or page.evaluate("({width: innerWidth, height: innerHeight})")
+    page.mouse.move(vp["width"] * 0.62, vp["height"] * 0.6)
+
+
+def scroll_to_bottom(page: Page, cfg: dict, steps: int = 12, until_stable: str | None = None,
+                     max_steps: int = 60) -> None:
+    """Scroll gradually so lazy-loaded cards render. With until_stable (a CSS selector), keep going
+    while new matching elements keep appearing, up to max_steps."""
+    last, still = -1, 0
+    _pointer_to_center(page)
+    for i in range(max_steps if until_stable else steps):
         page.mouse.wheel(0, 1400)
-        page.wait_for_timeout(350 + random.random() * 300)
+        page.wait_for_timeout(450 + random.random() * 400)
+        if until_stable:
+            n = page.locator(until_stable).count()
+            still = still + 1 if n == last else 0
+            last = n
+            if i >= steps and still >= 4:  # nothing new after several scrolls: end of results
+                break
     pause(cfg, 0.5, page=page)

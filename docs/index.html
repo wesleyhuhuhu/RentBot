@@ -38,6 +38,9 @@
   input[type=search], select { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
     background: var(--panel); color: var(--ink); }
   input[type=search] { min-width: 220px; }
+  .price-range { display: inline-flex; align-items: center; gap: 4px; }
+  .price-range input { width: 92px; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--ink); }
   .chip { padding: 4px 10px; border-radius: 999px; background: var(--chip); border: 1px solid transparent; font-size: 12.5px; }
   .chip.on { border-color: var(--accent); color: var(--accent); background: transparent; }
   main { max-width: 1280px; margin: 0 auto; padding: 16px 20px 80px; }
@@ -111,6 +114,8 @@
   <nav id="tabs"></nav>
   <div class="tools" id="tools">
     <input type="search" id="q" placeholder="Filter by text…">
+    <span class="price-range"><input type="number" id="minP" placeholder="Min $" inputmode="numeric" min="0" step="50">
+      <span class="meta">–</span><input type="number" id="maxP" placeholder="Max $" inputmode="numeric" min="0" step="50"></span>
     <select id="sort">
       <option value="new">Newest first</option>
       <option value="price">Price: low → high</option>
@@ -163,7 +168,7 @@ const LocalAPI = {
 let sb = null;
 const must = ({data, error}) => { if (error) throw new Error(error.message); return data; };
 const LIST_COLS = "id,source,url,title,price,price_text,beds,address,city,image,kind,lease_class,lease_label,available,posted," +
-  "contact_email,phone,status,notes,first_seen,last_seen,active,description";
+  "contact_email,phone,status,notes,first_seen,last_seen,active,description,seller_joined";
 const CloudAPI = {
   async counts() {
     const listings = {};
@@ -240,7 +245,7 @@ async function loadCounts() {
   }
   if (IS_CLOUD && c.pc_seen && (Date.now() - new Date(c.pc_seen)) > 15 * 60e3)
     s += ` · <span class="err">PC last checked in ${ago(c.pc_seen)} — searches and sends wait until it's back</span>`;
-  if (!c.smtp) s += ` · <span class="err">email not set up on the PC — inquiries wait in Messages</span>`;
+  if (!c.smtp) s += ` · landlord questions wait in Messages`;
   $("#status").innerHTML = s;
 }
 
@@ -268,7 +273,10 @@ function render() {
   chips($("#srcChips"), [...new Set(rows0.map(r => r.source))], state.srcs, SRC);
   chips($("#leaseChips"), ["short_ok"], state.lease, {short_ok: "Short lease OK"});
   const q = $("#q").value.toLowerCase();
-  let rows = rows0.filter(r => (!state.kinds.size || state.kinds.has(r.kind)) && (!state.srcs.size || state.srcs.has(r.source))
+  const minP = parseInt($("#minP").value, 10), maxP = parseInt($("#maxP").value, 10);
+  const priceOk = r => (isNaN(minP) && isNaN(maxP)) ||
+    (r.price != null && (isNaN(minP) || r.price >= minP) && (isNaN(maxP) || r.price <= maxP));
+  let rows = rows0.filter(r => priceOk(r) && (!state.kinds.size || state.kinds.has(r.kind)) && (!state.srcs.size || state.srcs.has(r.source))
     && (!state.lease.size || state.lease.has(r.lease_class))
     && (!q || [r.title, r.city, r.address, r.description, r.notes].join(" ").toLowerCase().includes(q)));
   const sort = $("#sort").value;
@@ -297,7 +305,8 @@ function card(l, m) {
       <a class="title" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || "Untitled")}</a>
       <div class="meta">${esc(l.city || l.address || "")} · found ${ago(l.first_seen)}${l.posted ? " · posted " + esc(l.posted) : ""}</div>
       <div class="badges"><span class="b">${esc(KIND[l.kind] || l.kind || "")}</span>${leaseBadge(l)}
-        ${l.available ? `<span class="b">Avail ${esc(l.available)}</span>` : ""}${msgBadge}${l.active ? "" : `<span class="b bad">Maybe gone</span>`}</div>
+        ${l.available ? `<span class="b">Avail ${esc(l.available)}</span>` : ""}
+        ${l.source === "facebook" && /^\d{4}$/.test(l.seller_joined || "") ? `<span class="b" title="When the seller's Facebook account was created">Seller joined ${esc(l.seller_joined)}</span>` : ""}${msgBadge}${l.active ? "" : `<span class="b bad">Maybe gone</span>`}</div>
       <details><summary>Details & notes</summary>
         ${l.description ? `<div class="desc">${esc(l.description)}</div>` : `<p class="meta">Description not read yet.</p>`}
         ${l.contact_email || l.phone ? `<p class="meta">${esc(l.contact_email || "")} ${esc(l.phone || "")}</p>` : ""}
@@ -406,6 +415,11 @@ async function start() {
 }
 
 $("#q").oninput = render; $("#sort").onchange = render;
+// Price range: remembered on this device (if the browser allows storage).
+for (const id of ["minP", "maxP"]) {
+  try { const v = localStorage.getItem("rentbot_" + id); if (v) $("#" + id).value = v; } catch {}
+  $("#" + id).oninput = () => { try { localStorage.setItem("rentbot_" + id, $("#" + id).value); } catch {} render(); };
+}
 $("#runBtn").onclick = async () => { try { const r = await API.run(); toast(r.message); } catch (e) { toast(e.message); } setTimeout(loadCounts, 1500); };
 $("#signOut").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 setInterval(() => { if (!document.hidden && state.counts && state.tab !== "messages") loadCounts().catch(() => {}); }, 60000);

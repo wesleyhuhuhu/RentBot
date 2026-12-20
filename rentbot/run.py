@@ -14,6 +14,7 @@ import time
 import traceback
 
 from . import db, messaging
+from . import lock as runlock
 from .browser import Blocked, open_browser
 from .cloud import Cloud, CloudError
 from .config import DATA, load
@@ -38,6 +39,12 @@ def keep(it: dict, cfg: dict) -> tuple[bool, str]:
         return False, f"kind {kind}"
     it["kind"] = kind
     return True, ""
+
+
+def new_account(cfg: dict, joined: str | None) -> bool:
+    """Facebook seller whose account is newer than [facebook] skip_sellers_joined_since."""
+    since = cfg.get("facebook", {}).get("skip_sellers_joined_since")
+    return bool(since and joined and str(joined).isdigit() and int(joined) >= int(since))
 
 
 def apply_details(con, cfg: dict, row: dict, d: dict) -> dict:
@@ -65,15 +72,25 @@ def apply_details(con, cfg: dict, row: dict, d: dict) -> dict:
         "available": row.get("available") or parse_available(desc),
         "kind": detect_kind(row.get("title") or "", desc, row.get("kind") if row.get("kind") != "unit" else None),
     }
-    for k in ("posted", "lat", "lng"):
+    for k in ("posted", "lat", "lng", "seller_joined"):
         if d.get(k):
             fields[k] = d[k]
     late = fields["available"] and fields["available"] > cfg["search"]["move_in_by"]
     if late and row.get("status") == "new":
         fields["status"] = "dismissed"
-        fields["notes"] = f"auto-dismissed: available {fields['available']} (after move_in_by)"
+        fields["notes"] = _note(row, f"auto-dismissed: available {fields['available']} (after move_in_by)")
+    if row.get("status") == "new" and new_account(cfg, fields.get("seller_joined")):
+        fields["status"] = "dismissed"
+        fields["notes"] = _note(row, f"auto-dismissed: seller joined Facebook in {fields['seller_joined']} (likely spam)")
     db.update(con, row["id"], **fields)
+    if fields.get("status") == "dismissed":  # no landlord question for auto-dismissed places
+        con.execute("UPDATE messages SET status='skipped', error='listing dismissed' "
+                    "WHERE listing_id=? AND status IN ('queued','needs_action')", (row["id"],))
     return {**row, **fields}
+
+
+def _note(row: dict, text: str) -> str:
+    return f"{row.get('notes') or ''}\n{text}".strip()
 
 
 def run(only: list[str] | None = None, visible: bool = False) -> dict:
@@ -95,7 +112,7 @@ def run(only: list[str] | None = None, visible: bool = False) -> dict:
     with open_browser(cfg, visible=visible) as ctx:
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         for mod in enabled:
-            s = summary["sources"][mod.NAME] = {"found": 0, "kept": 0, "new": 0, "details": 0, "error": None}
+            s = summary["sources"][mod.NAME] = {"found": 0, "kept": 0, "new": 0, "details": 0, "error": None, "dropped": {}}
             log.info("searching %s", mod.NAME)
             try:
                 items = mod.search(page, cfg)
@@ -110,8 +127,13 @@ def run(only: list[str] | None = None, visible: bool = False) -> dict:
             s["found"] = len(items)
             seen = set()
             for it in items:
-                ok, _why = keep(it, cfg)
+                ok, why = keep(it, cfg)
                 if not ok:
+                    s["dropped"][why] = s["dropped"].get(why, 0) + 1
+                    if why == "outside area":
+                        s.setdefault("outside_examples", [])
+                        if len(s["outside_examples"]) < 5:
+                            s["outside_examples"].append(it.get("city") or it.get("address") or "")
                     continue
                 s["kept"] += 1
                 seen.add(it["id"])
@@ -125,9 +147,16 @@ def run(only: list[str] | None = None, visible: bool = False) -> dict:
             con.commit()
 
             # Open each not-yet-read listing once for description, lease terms, contact email.
-            limit = int(cfg["sources"].get("max_details_per_source", 40))
-            todo = db.rows(con, "SELECT * FROM listings WHERE source=? AND details_fetched=0 AND active=1 "
-                                "AND status<>'dismissed' ORDER BY first_seen DESC LIMIT ?", mod.NAME, limit)
+            limit = int(cfg["sources"].get(f"max_details_{mod.NAME}", cfg["sources"].get("max_details_per_source", 40)))
+            if mod.NAME == "facebook":
+                # Every Facebook listing is opened once to check the seller's account age, including
+                # ones read before that check existed (seller_joined still empty) that you haven't sorted.
+                todo = db.rows(con, "SELECT * FROM listings WHERE source=? AND active=1 AND "
+                                    "((details_fetched=0 AND status<>'dismissed') OR (seller_joined IS NULL AND status='new')) "
+                                    "ORDER BY first_seen DESC LIMIT ?", mod.NAME, limit)
+            else:
+                todo = db.rows(con, "SELECT * FROM listings WHERE source=? AND details_fetched=0 AND active=1 "
+                                    "AND status<>'dismissed' ORDER BY first_seen DESC LIMIT ?", mod.NAME, limit)
             for row in todo:
                 try:
                     d = mod.details(page, row, cfg)
@@ -140,6 +169,10 @@ def run(only: list[str] | None = None, visible: bool = False) -> dict:
                     continue
                 row = apply_details(con, cfg, row, d)
                 s["details"] += 1
+                if mod.NAME == "facebook":
+                    j = row.get("seller_joined")
+                    key = "seller_new_account" if new_account(cfg, j) else ("seller_year_unknown" if j in (None, "?") else "seller_ok")
+                    s[key] = s.get(key, 0) + 1
                 messaging.queue_inquiry(con, cfg, row)
                 con.commit()
 
@@ -184,15 +217,13 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.FileHandler(DATA / "rentbot.log", encoding="utf-8"),
                                   logging.StreamHandler(sys.stdout)])
-    lock = DATA / "run.lock"
-    if lock.exists() and time.time() - lock.stat().st_mtime < 3 * 3600:
-        log.warning("another run is in progress (data/run.lock); exiting")
+    if not runlock.acquire():
+        log.warning("another search is in progress; exiting")
         return 0
-    lock.write_text(db.now())
     try:
         summary = run(a.only, a.visible)
     finally:
-        lock.unlink(missing_ok=True)
+        runlock.release()
     log.info("done: %s", json.dumps(summary))
     return 0
 

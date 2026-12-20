@@ -72,9 +72,12 @@ def details(page, item, cfg):
     if d["removed"]:
         return {"gone": True}
     email = None
-    try:  # Reveal the anonymous relay address (no captcha involved; skip if one appears).
+    # Revealing the relay address means clicking "reply", which can show a captcha. Only worth it
+    # when RentBot emails landlords for you; otherwise you reply from the listing yourself.
+    reveal = cfg["sources"].get("craigslist_reveal_email", False)
+    try:
         btn = page.locator("button.reply-button")
-        if btn.count():
+        if reveal and btn.count():
             btn.first.click()
             hdr = page.locator(".reply-option-header", has_text="email")
             hdr.first.wait_for(timeout=8000)

@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import db, messaging
+from . import lock as runlock
 from .cloud import Cloud
 from .config import DATA, ROOT, load
 
@@ -21,7 +22,7 @@ log = logging.getLogger("rentbot.server")
 
 
 def start_run() -> tuple[bool, str]:
-    if (DATA / "run.lock").exists():
+    if runlock.running():
         return False, "a run is already in progress"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     subprocess.Popen([sys.executable, "-m", "rentbot.run"], cwd=ROOT, creationflags=flags,
@@ -41,7 +42,7 @@ def cloud_loop(cfg: dict) -> None:
                 for cmd in cl.take_commands():
                     if cmd == "run":
                         log.info("search requested from dashboard: %s", start_run()[1])
-                cl.sync(con, cfg, running=(DATA / "run.lock").exists())
+                cl.sync(con, cfg, running=runlock.running())
             finally:
                 con.close()
             fails = 0
@@ -51,7 +52,7 @@ def cloud_loop(cfg: dict) -> None:
         time.sleep(every * min(fails + 1, 10))
 STATUSES = {"new", "saved", "maybe", "dismissed"}
 LIST_COLS = ("id, source, url, title, price, price_text, beds, address, city, image, kind, lease_class, lease_label, "
-             "available, posted, contact_email, phone, status, notes, first_seen, last_seen, active, details_fetched, "
+             "available, posted, contact_email, phone, status, notes, first_seen, last_seen, active, details_fetched, seller_joined, "
              "substr(description, 1, 1500) AS description")
 
 
@@ -101,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
                     c[r["status"]] = r["n"]
                 m = {r["status"]: r["n"] for r in db.rows(con, "SELECT status, COUNT(*) n FROM messages GROUP BY status")}
                 last = db.rows(con, "SELECT * FROM runs ORDER BY id DESC LIMIT 1")
-                running = (DATA / "run.lock").exists()
+                running = runlock.running()
                 return self._json({"listings": c, "messages": m, "last_run": last[0] if last else None,
                                    "running": running, "smtp": messaging.smtp_ready(self.cfg)})
             if u.path == "/api/messages":

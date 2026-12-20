@@ -67,6 +67,7 @@ UTC_NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 MIGRATIONS = [
     ("listings", "status_updated", "TEXT"),
     ("messages", "updated_at", "TEXT"),
+    ("listings", "seller_joined", "TEXT"),   # Facebook: year the seller joined Facebook
 ]
 TRIGGERS = f"""
 CREATE TRIGGER IF NOT EXISTS listings_touch AFTER UPDATE OF status, notes ON listings

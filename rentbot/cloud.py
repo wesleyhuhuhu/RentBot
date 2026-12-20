@@ -23,7 +23,7 @@ log = logging.getLogger("rentbot.cloud")
 
 LISTING_COLS = ["id", "source", "url", "title", "price", "price_text", "beds", "address", "city", "lat", "lng",
                 "image", "kind", "lease_class", "lease_label", "available", "posted", "description",
-                "contact_email", "phone", "first_seen", "last_seen", "active"]
+                "contact_email", "phone", "first_seen", "last_seen", "active", "seller_joined"]
 USER_COLS = ["status", "notes", "status_updated"]
 MESSAGE_COLS = ["listing_id", "channel", "to_addr", "subject", "body", "status", "error", "created", "sent_at", "updated_at"]
 
